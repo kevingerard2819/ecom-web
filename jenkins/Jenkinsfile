@@ -1,0 +1,311 @@
+pipeline {
+    agent any
+    
+    environment {
+        AWS_REGION = 'us-east-1'
+        AWS_ACCOUNT_ID = credentials('aws-account-id')
+        ECR_REGISTRY = "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+        EKS_CLUSTER_NAME = 'ecom-cluster'
+        DOCKER_BUILDKIT = '1'
+    }
+    
+    options {
+        buildDiscarder(logRotator(numToKeepStr: '10'))
+        timeout(time: 30, unit: 'MINUTES')
+        disableConcurrentBuilds()
+    }
+    
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+                script {
+                    env.GIT_COMMIT_SHORT = sh(script: "git rev-parse --short HEAD", returnStdout: true).trim()
+                    env.BUILD_TAG = "${env.BUILD_NUMBER}-${env.GIT_COMMIT_SHORT}"
+                }
+            }
+        }
+        
+        stage('Install Dependencies') {
+            parallel {
+                stage('API Gateway') {
+                    steps {
+                        dir('services/api-gateway') {
+                            sh 'npm ci'
+                        }
+                    }
+                }
+                stage('Auth Service') {
+                    steps {
+                        dir('services/auth-service') {
+                            sh 'npm ci'
+                        }
+                    }
+                }
+                stage('User Service') {
+                    steps {
+                        dir('services/user-service') {
+                            sh 'npm ci'
+                        }
+                    }
+                }
+                stage('Product Service') {
+                    steps {
+                        dir('services/product-service') {
+                            sh 'npm ci'
+                        }
+                    }
+                }
+                stage('Order Service') {
+                    steps {
+                        dir('services/order-service') {
+                            sh 'npm ci'
+                        }
+                    }
+                }
+                stage('Payment Service') {
+                    steps {
+                        dir('services/payment-service') {
+                            sh 'npm ci'
+                        }
+                    }
+                }
+                stage('Notification Service') {
+                    steps {
+                        dir('services/notification-service') {
+                            sh 'npm ci'
+                        }
+                    }
+                }
+            }
+        }
+        
+        stage('Run Tests') {
+            parallel {
+                stage('Test Auth') {
+                    steps {
+                        dir('services/auth-service') {
+                            sh 'npm test -- --coverage --passWithNoTests'
+                        }
+                    }
+                }
+                stage('Test User') {
+                    steps {
+                        dir('services/user-service') {
+                            sh 'npm test -- --coverage --passWithNoTests'
+                        }
+                    }
+                }
+                stage('Test Product') {
+                    steps {
+                        dir('services/product-service') {
+                            sh 'npm test -- --coverage --passWithNoTests'
+                        }
+                    }
+                }
+                stage('Test Order') {
+                    steps {
+                        dir('services/order-service') {
+                            sh 'npm test -- --coverage --passWithNoTests'
+                        }
+                    }
+                }
+                stage('Test Payment') {
+                    steps {
+                        dir('services/payment-service') {
+                            sh 'npm test -- --coverage --passWithNoTests'
+                        }
+                    }
+                }
+            }
+        }
+        
+        stage('Code Quality') {
+            steps {
+                echo 'Running code quality checks...'
+                // Add SonarQube or ESLint here
+                // sh 'npm run lint'
+            }
+        }
+        
+        stage('Login to ECR') {
+            steps {
+                withAWS(credentials: 'aws-credentials', region: "${AWS_REGION}") {
+                    sh '''
+                        aws ecr get-login-password --region ${AWS_REGION} | \
+                        docker login --username AWS --password-stdin ${ECR_REGISTRY}
+                    '''
+                }
+            }
+        }
+        
+        stage('Build Docker Images') {
+            parallel {
+                stage('Build API Gateway') {
+                    steps {
+                        dir('services/api-gateway') {
+                            sh """
+                                docker build -t ${ECR_REGISTRY}/ecom/api-gateway:${BUILD_TAG} .
+                                docker tag ${ECR_REGISTRY}/ecom/api-gateway:${BUILD_TAG} ${ECR_REGISTRY}/ecom/api-gateway:latest
+                            """
+                        }
+                    }
+                }
+                stage('Build Auth Service') {
+                    steps {
+                        dir('services/auth-service') {
+                            sh """
+                                docker build -t ${ECR_REGISTRY}/ecom/auth-service:${BUILD_TAG} .
+                                docker tag ${ECR_REGISTRY}/ecom/auth-service:${BUILD_TAG} ${ECR_REGISTRY}/ecom/auth-service:latest
+                            """
+                        }
+                    }
+                }
+                stage('Build User Service') {
+                    steps {
+                        dir('services/user-service') {
+                            sh """
+                                docker build -t ${ECR_REGISTRY}/ecom/user-service:${BUILD_TAG} .
+                                docker tag ${ECR_REGISTRY}/ecom/user-service:${BUILD_TAG} ${ECR_REGISTRY}/ecom/user-service:latest
+                            """
+                        }
+                    }
+                }
+                stage('Build Product Service') {
+                    steps {
+                        dir('services/product-service') {
+                            sh """
+                                docker build -t ${ECR_REGISTRY}/ecom/product-service:${BUILD_TAG} .
+                                docker tag ${ECR_REGISTRY}/ecom/product-service:${BUILD_TAG} ${ECR_REGISTRY}/ecom/product-service:latest
+                            """
+                        }
+                    }
+                }
+                stage('Build Order Service') {
+                    steps {
+                        dir('services/order-service') {
+                            sh """
+                                docker build -t ${ECR_REGISTRY}/ecom/order-service:${BUILD_TAG} .
+                                docker tag ${ECR_REGISTRY}/ecom/order-service:${BUILD_TAG} ${ECR_REGISTRY}/ecom/order-service:latest
+                            """
+                        }
+                    }
+                }
+                stage('Build Payment Service') {
+                    steps {
+                        dir('services/payment-service') {
+                            sh """
+                                docker build -t ${ECR_REGISTRY}/ecom/payment-service:${BUILD_TAG} .
+                                docker tag ${ECR_REGISTRY}/ecom/payment-service:${BUILD_TAG} ${ECR_REGISTRY}/ecom/payment-service:latest
+                            """
+                        }
+                    }
+                }
+                stage('Build Notification Service') {
+                    steps {
+                        dir('services/notification-service') {
+                            sh """
+                                docker build -t ${ECR_REGISTRY}/ecom/notification-service:${BUILD_TAG} .
+                                docker tag ${ECR_REGISTRY}/ecom/notification-service:${BUILD_TAG} ${ECR_REGISTRY}/ecom/notification-service:latest
+                            """
+                        }
+                    }
+                }
+            }
+        }
+        
+        stage('Push to ECR') {
+            steps {
+                sh """
+                    docker push ${ECR_REGISTRY}/ecom/api-gateway:${BUILD_TAG}
+                    docker push ${ECR_REGISTRY}/ecom/api-gateway:latest
+                    docker push ${ECR_REGISTRY}/ecom/auth-service:${BUILD_TAG}
+                    docker push ${ECR_REGISTRY}/ecom/auth-service:latest
+                    docker push ${ECR_REGISTRY}/ecom/user-service:${BUILD_TAG}
+                    docker push ${ECR_REGISTRY}/ecom/user-service:latest
+                    docker push ${ECR_REGISTRY}/ecom/product-service:${BUILD_TAG}
+                    docker push ${ECR_REGISTRY}/ecom/product-service:latest
+                    docker push ${ECR_REGISTRY}/ecom/order-service:${BUILD_TAG}
+                    docker push ${ECR_REGISTRY}/ecom/order-service:latest
+                    docker push ${ECR_REGISTRY}/ecom/payment-service:${BUILD_TAG}
+                    docker push ${ECR_REGISTRY}/ecom/payment-service:latest
+                    docker push ${ECR_REGISTRY}/ecom/notification-service:${BUILD_TAG}
+                    docker push ${ECR_REGISTRY}/ecom/notification-service:latest
+                """
+            }
+        }
+        
+        stage('Deploy to EKS') {
+            when {
+                branch 'main'
+            }
+            steps {
+                withAWS(credentials: 'aws-credentials', region: "${AWS_REGION}") {
+                    sh """
+                        aws eks update-kubeconfig --name ${EKS_CLUSTER_NAME} --region ${AWS_REGION}
+                        
+                        # Update image tags in deployments
+                        kubectl set image deployment/api-gateway api-gateway=${ECR_REGISTRY}/ecom/api-gateway:${BUILD_TAG} -n ecom
+                        kubectl set image deployment/auth-service auth-service=${ECR_REGISTRY}/ecom/auth-service:${BUILD_TAG} -n ecom
+                        kubectl set image deployment/user-service user-service=${ECR_REGISTRY}/ecom/user-service:${BUILD_TAG} -n ecom
+                        kubectl set image deployment/product-service product-service=${ECR_REGISTRY}/ecom/product-service:${BUILD_TAG} -n ecom
+                        kubectl set image deployment/order-service order-service=${ECR_REGISTRY}/ecom/order-service:${BUILD_TAG} -n ecom
+                        kubectl set image deployment/payment-service payment-service=${ECR_REGISTRY}/ecom/payment-service:${BUILD_TAG} -n ecom
+                        kubectl set image deployment/notification-service notification-service=${ECR_REGISTRY}/ecom/notification-service:${BUILD_TAG} -n ecom
+                        
+                        # Wait for rollout
+                        kubectl rollout status deployment/api-gateway -n ecom --timeout=300s
+                        kubectl rollout status deployment/auth-service -n ecom --timeout=300s
+                        kubectl rollout status deployment/user-service -n ecom --timeout=300s
+                        kubectl rollout status deployment/product-service -n ecom --timeout=300s
+                        kubectl rollout status deployment/order-service -n ecom --timeout=300s
+                        kubectl rollout status deployment/payment-service -n ecom --timeout=300s
+                        kubectl rollout status deployment/notification-service -n ecom --timeout=300s
+                    """
+                }
+            }
+        }
+        
+        stage('Smoke Tests') {
+            when {
+                branch 'main'
+            }
+            steps {
+                echo 'Running smoke tests...'
+                withAWS(credentials: 'aws-credentials', region: "${AWS_REGION}") {
+                    sh '''
+                        # Get the API Gateway LoadBalancer URL
+                        API_URL=$(kubectl get svc api-gateway -n ecom -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+                        
+                        # Health check
+                        curl -f http://${API_URL}/health || exit 1
+                        
+                        # Run Newman tests if collection exists
+                        if [ -f "postman/ecom-tests.json" ]; then
+                            npx newman run postman/ecom-tests.json --env-var "baseUrl=http://${API_URL}"
+                        fi
+                    '''
+                }
+            }
+        }
+    }
+    
+    post {
+        always {
+            // Clean up Docker images
+            sh 'docker system prune -f || true'
+            
+            // Archive test results
+            junit allowEmptyResults: true, testResults: '**/test-results/*.xml'
+        }
+        success {
+            echo 'Pipeline completed successfully!'
+            // Notify Slack or Teams
+            // slackSend channel: '#deployments', color: 'good', message: "Build ${BUILD_TAG} deployed successfully"
+        }
+        failure {
+            echo 'Pipeline failed!'
+            // slackSend channel: '#deployments', color: 'danger', message: "Build ${BUILD_TAG} failed"
+        }
+    }
+}

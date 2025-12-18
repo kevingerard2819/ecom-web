@@ -1,0 +1,31 @@
+{
+  "name": "ecom-microservices",
+  "version": "1.0.0",
+  "description": "Cloud-Native E-Commerce Platform using Microservices",
+  "scripts": {
+    "install:all": "npm run install:gateway && npm run install:auth && npm run install:user && npm run install:product && npm run install:order && npm run install:payment && npm run install:notification",
+    "install:gateway": "cd services/api-gateway && npm install",
+    "install:auth": "cd services/auth-service && npm install",
+    "install:user": "cd services/user-service && npm install",
+    "install:product": "cd services/product-service && npm install",
+    "install:order": "cd services/order-service && npm install",
+    "install:payment": "cd services/payment-service && npm install",
+    "install:notification": "cd services/notification-service && npm install",
+    "test:all": "npm run test:auth && npm run test:user && npm run test:product && npm run test:order && npm run test:payment",
+    "test:auth": "cd services/auth-service && npm test",
+    "test:user": "cd services/user-service && npm test",
+    "test:product": "cd services/product-service && npm test",
+    "test:order": "cd services/order-service && npm test",
+    "test:payment": "cd services/payment-service && npm test"
+  },
+  "keywords": [
+    "microservices",
+    "ecommerce",
+    "nodejs",
+    "docker",
+    "kubernetes",
+    "aws"
+  ],
+  "author": "",
+  "license": "MIT"
+}
